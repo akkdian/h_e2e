@@ -1,44 +1,207 @@
-﻿# GRU Angular-Only v1.2
+# h_e2e
 
-这是独立于原版 `e2e_pytorch_baseline` 的 `v1.2` 版本。
+`h_e2e` is a lightweight PyTorch end-to-end control baseline for sequence-based steering prediction.
 
-- 目录：`D:\dachuang\test_6\e2e_pytorch_baseline_v1.2`
-- 模型：`ResNet18 + GRU`
-- 输入：连续 `4` 帧图像
-- 输出：仅 `angular_z`
+This repository is based on a `ResNet18 + GRU` architecture and uses **4 consecutive RGB frames** to predict **only `angular_z`**. Compared with the earlier two-head baseline, this version focuses on steering-angle regression and filters out samples with `linear_x == 0` by default.
 
-## 训练规则
+## Features
 
-- 只训练 `angular_z`
-- `linear_x == 0` 的样本全部过滤
-- 只要 `linear_x != 0`，无论 `angular_z` 是否为 `0` 都参与训练
+- `ResNet18` image backbone
+- `GRU` temporal modeling over frame sequences
+- Single-target regression for `angular_z`
+- Training, validation, inference, ONNX export, and ONNX evaluation scripts
+- Checkpoint saving with `best.pt` and `latest.pt`
+- Optional TensorBoard logging, scheduler, augmentation, and early stopping
 
-## 训练命令
+## Repository Structure
 
-```powershell
-cd D:\dachuang\test_6\e2e_pytorch_baseline_v1.2
-python train.py --data_dir "D:\dachuang\test_6\datasets" --batch_size 8 --epochs 30 --lr 1e-4 --sequence_length 4 --image_size 224 --model_name "resnet18_gru_angular_only_v1.2" --save_dir ".\checkpoints" --log_dir ".\logs"
+```text
+h_e2e/
+├── config.py
+├── dataset.py
+├── eval_onnx.py
+├── export_onnx.py
+├── infer.py
+├── model.py
+├── train.py
+├── utils.py
+├── requirements.txt
+└── README.md
 ```
 
-## 验证
+## Model Overview
 
-```powershell
-python train.py --data_dir "D:\dachuang\test_6\datasets" --model_name "resnet18_gru_angular_only_v1.2" --save_dir ".\checkpoints" --validate_only
+- Input: `4` consecutive frames
+- Image size: default `224 x 224`
+- Backbone: `ResNet18`
+- Temporal module: `GRU`
+- Output: `angular_z`
+
+The dataset target is the `angular_z` value from the **last frame** in each valid sequence window.
+
+## Dataset Layout
+
+The project supports either:
+
+1. A single recording directory
+2. A parent directory containing multiple recordings
+
+Expected layout for one recording:
+
+```text
+recording_dir/
+├── images/
+├── frames.csv
 ```
 
-## 推理
+Required columns in `frames.csv`:
+
+- `image_file`
+- `linear_x`
+- `angular_z`
+
+For time ordering, one of these columns must also exist:
+
+- `image_stamp_ns`
+- `image_receive_time_ns`
+
+## Sample Filtering Rules
+
+During sequence construction:
+
+- sequences with missing images are skipped
+- sequences with non-increasing timestamps are skipped
+- sequences with unusually large frame gaps are skipped
+- samples with `abs(linear_x) <= min_abs_linear` are skipped
+
+This means the default training set excludes stationary or near-stationary samples.
+
+## Installation
+
+Recommended Python version: `3.10+`
 
 ```powershell
-python infer.py --checkpoint ".\checkpoints\resnet18_gru_angular_only_v1.2\best.pt" --image_paths `
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
+```
+
+## Training
+
+Default config lives in `config.py`.
+
+Basic training example:
+
+```powershell
+python train.py `
+  --data_dir "D:\path\to\datasets" `
+  --batch_size 8 `
+  --epochs 30 `
+  --lr 1e-4 `
+  --sequence_length 4 `
+  --image_size 224 `
+  --model_name "resnet18_gru_angular_only_v1.2" `
+  --save_dir ".\checkpoints" `
+  --log_dir ".\logs"
+```
+
+Useful arguments:
+
+- `--data_dir` or `--dataset_root`
+- `--epochs` or `--num_epochs`
+- `--lr` or `--learning_rate`
+- `--model_name` or `--experiment_name`
+- `--save_dir` or `--checkpoint_dir`
+- `--validate_only` or `--eval_only`
+- `--use_augmentation`
+- `--pretrained_backbone`
+- `--freeze_backbone`
+
+## Validation
+
+Validate with the best checkpoint saved under the experiment directory:
+
+```powershell
+python train.py `
+  --data_dir "D:\path\to\datasets" `
+  --model_name "resnet18_gru_angular_only_v1.2" `
+  --save_dir ".\checkpoints" `
+  --validate_only
+```
+
+Or explicitly specify a checkpoint:
+
+```powershell
+python train.py `
+  --data_dir "D:\path\to\datasets" `
+  --resume ".\checkpoints\resnet18_gru_angular_only_v1.2\best.pt" `
+  --validate_only
+```
+
+## Inference
+
+Run inference on one sequence:
+
+```powershell
+python infer.py `
+  --checkpoint ".\checkpoints\resnet18_gru_angular_only_v1.2\best.pt" `
+  --image_paths `
   "D:\path\to\frame1.jpg" `
   "D:\path\to\frame2.jpg" `
   "D:\path\to\frame3.jpg" `
   "D:\path\to\frame4.jpg"
 ```
 
-## ONNX
+Output:
+
+```text
+Predicted angular_z: ...
+```
+
+## Export to ONNX
 
 ```powershell
-python export_onnx.py --checkpoint ".\checkpoints\resnet18_gru_angular_only_v1.2\best.pt" --output ".\checkpoints\resnet18_gru_angular_only_v1.2\best.onnx" --dynamic_batch
-python eval_onnx.py --onnx ".\checkpoints\resnet18_gru_angular_only_v1.2\best.onnx" --dataset_root "D:\dachuang\test_6\e2e_20260412_145513"
+python export_onnx.py `
+  --checkpoint ".\checkpoints\resnet18_gru_angular_only_v1.2\best.pt" `
+  --output ".\checkpoints\resnet18_gru_angular_only_v1.2\best.onnx" `
+  --dynamic_batch
 ```
+
+## Evaluate ONNX
+
+```powershell
+python eval_onnx.py `
+  --onnx ".\checkpoints\resnet18_gru_angular_only_v1.2\best.onnx" `
+  --dataset_root "D:\path\to\dataset_or_recording"
+```
+
+Generated outputs:
+
+- evaluation CSV
+- prediction plot PNG
+- terminal summary with `angular_z_mae`
+
+## Training Outputs
+
+For experiment name `resnet18_gru_angular_only_v1.2`, outputs are stored like this:
+
+```text
+checkpoints/
+└── resnet18_gru_angular_only_v1.2/
+    ├── best.pt
+    ├── latest.pt
+    └── config.json
+
+logs/
+└── resnet18_gru_angular_only_v1.2/
+```
+
+## Notes
+
+- The default `dataset_root` in `config.py` is a local Windows path and should usually be overridden from the command line.
+- This repo ignores checkpoints, logs, caches, and exported model artifacts by default.
+- The current model predicts only `angular_z`; it does not regress `linear_x`.
+
+## License
+
+This project is released under the MIT License. See `LICENSE`.
