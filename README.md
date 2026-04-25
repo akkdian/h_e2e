@@ -4,6 +4,11 @@
 
 This repository is based on a `ResNet18 + GRU` architecture and uses **4 consecutive RGB frames** to predict **only `angular_z`**. Compared with the earlier two-head baseline, this version focuses on steering-angle regression and filters out samples with `linear_x == 0` by default.
 
+## Included Projects
+
+- Root project: current `ResNet18 + GRU` angular-only baseline
+- Legacy baseline: `e2e_pytorch_baseline/` with dual-output `linear_x + angular_z`
+
 ## Features
 
 - `ResNet18` image backbone

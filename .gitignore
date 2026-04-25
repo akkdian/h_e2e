@@ -21,6 +21,8 @@ htmlcov/
 *.pth
 *.ckpt
 *.onnx
+sampled_infer_*.csv
+sampled_infer_*.png
 logs/
 checkpoints/
 dist/
