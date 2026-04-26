@@ -25,7 +25,13 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--min_abs_linear", type=float, default=1e-6)
     parser.add_argument("--output_csv", type=str, default="")
     parser.add_argument("--output_plot", type=str, default="")
-    parser.add_argument("--providers", type=str, nargs="*", default=["CPUExecutionProvider"])
+    parser.add_argument(
+        "--providers",
+        type=str,
+        nargs="*",
+        default=["CUDAExecutionProvider", "CPUExecutionProvider"],
+        help="ONNX Runtime providers in priority order. Default prefers CUDA and falls back to CPU.",
+    )
     return parser.parse_args()
 
 
@@ -63,7 +69,19 @@ def main() -> None:
     args = parse_args()
     onnx_path = Path(args.onnx)
     dataset_root = Path(args.dataset_root)
-    session = ort.InferenceSession(str(onnx_path), providers=args.providers)
+    available_providers = ort.get_available_providers()
+    providers = [provider for provider in args.providers if provider in available_providers]
+    if not providers:
+        raise RuntimeError(
+            f"No requested providers are available. requested={args.providers}, available={available_providers}"
+        )
+    if args.providers and args.providers[0] == "CUDAExecutionProvider" and providers[0] != "CUDAExecutionProvider":
+        raise RuntimeError(
+            "CUDAExecutionProvider is not available. Please install a CUDA-enabled ONNX Runtime "
+            "(onnxruntime-gpu) and ensure CUDA/cuDNN are correctly configured."
+        )
+
+    session = ort.InferenceSession(str(onnx_path), providers=providers)
     input_name = session.get_inputs()[0].name
     input_shape = session.get_inputs()[0].shape
     image_size = int(input_shape[3])
@@ -102,6 +120,7 @@ def main() -> None:
     save_prediction_plot(rows, output_plot)
     print(f"saved={output_csv}")
     print(f"plot={output_plot}")
+    print(f"providers={session.get_providers()}")
     print(f"num_samples={len(rows)}")
     print(f"angular_z_mae={float(np.mean(angular_errors)) if angular_errors else float('nan'):.6f}")
 

@@ -59,6 +59,20 @@ def _resolve_image_path(images_dir: Path, image_file: str) -> Optional[Path]:
     return None
 
 
+def _is_readable_image(image_path: Path, cache: dict[Path, bool]) -> bool:
+    cached = cache.get(image_path)
+    if cached is not None:
+        return cached
+
+    try:
+        with Image.open(image_path) as image:
+            image.verify()
+        cache[image_path] = True
+    except (OSError, ValueError):
+        cache[image_path] = False
+    return cache[image_path]
+
+
 def _load_frames_csv(recording_dir: Path) -> tuple[pd.DataFrame, str]:
     frames_path = recording_dir / "frames.csv"
     dataframe = pd.read_csv(frames_path, dtype={"image_file": str})
@@ -88,6 +102,7 @@ def build_sequence_samples(
     min_abs_linear: float = 1e-6,
 ) -> List[SequenceSample]:
     samples: List[SequenceSample] = []
+    image_validity_cache: dict[Path, bool] = {}
     for recording_dir in discover_recording_dirs(dataset_root):
         dataframe, sort_key = _load_frames_csv(recording_dir)
         if len(dataframe) < sequence_length:
@@ -124,7 +139,7 @@ def build_sequence_samples(
             valid_window = True
             for image_file in window["image_file"].tolist():
                 image_path = _resolve_image_path(images_dir, image_file)
-                if image_path is None:
+                if image_path is None or not _is_readable_image(image_path, image_validity_cache):
                     valid_window = False
                     break
                 image_paths.append(str(image_path))

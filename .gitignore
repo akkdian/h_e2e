@@ -30,3 +30,7 @@ build/
 *.egg-info/
 .DS_Store
 Thumbs.db
+train_logs/resnet18_gru_angular_only_v1.2_data_20260426_yolov10.err.log
+train_logs/resnet18_gru_angular_only_v1.2_data_20260426_yolov10.out.log
+train_logs/resnet18_gru_angular_only_v1.2_data_20260426.out.log
+train_logs/resnet18_gru_angular_only_v1.2_data_20260426.err.log
